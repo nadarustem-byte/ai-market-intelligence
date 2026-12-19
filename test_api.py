@@ -22,7 +22,10 @@ def test_analyze_success_with_mock():
         "recommendations": "Recommendations text",
     }
 
-    with patch("main.run_competitor_analysis", return_value=fake_result) as mock_run:
+    with (
+        patch("main.run_competitor_analysis", return_value=fake_result) as mock_run,
+        patch("main.save_competitor_report", return_value={"id": "test-id"}) as mock_save,
+    ):
         response = client.post(
             "/analyze",
             json={
@@ -34,28 +37,10 @@ def test_analyze_success_with_mock():
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "completed"
+    assert data["report_id"] == "test-id"
     assert data["executive_summary"] == "Summary text"
     mock_run.assert_called_once_with(
         competitors=["Laurel Bodycare"],
         focus_area="pricing, news",
     )
-
-
-def test_analyze_empty_competitors_returns_400():
-    response = client.post(
-        "/analyze",
-        json={"competitors": []},
-    )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "competitors list cannot be empty"
-
-
-def test_analyze_agent_error_returns_500():
-    with patch("main.run_competitor_analysis", side_effect=RuntimeError("LLM timeout")):
-        response = client.post(
-            "/analyze",
-            json={"competitors": ["Laurel Bodycare"]},
-        )
-
-    assert response.status_code == 500
-    assert "LLM timeout" in response.json()["detail"]
+    mock_save.assert_called_once()

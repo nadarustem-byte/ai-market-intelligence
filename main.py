@@ -1,13 +1,17 @@
 from typing import List
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
-from agent import run_competitor_analysis
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from agent import run_competitor_analysis
+from db import list_competitor_reports, save_competitor_report
+
 app = FastAPI(
     title="AI Market Intelligence API",
     description="Backend service for multi-agent competitor monitoring",
     version="0.2.0",
 )
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -15,6 +19,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 class MonitorRequest(BaseModel):
     competitors: List[str]
@@ -35,9 +40,24 @@ def trigger_analysis(payload: MonitorRequest):
             competitors=payload.competitors,
             focus_area=payload.focus_area,
         )
+        saved_report = save_competitor_report(
+            competitors=payload.competitors,
+            focus_area=payload.focus_area,
+            report_data=result,
+        )
         return {
             "status": "completed",
+            "report_id": saved_report["id"] if saved_report else None,
             **result,
         }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/reports")
+def get_reports(limit: int = 20):
+    try:
+        reports = list_competitor_reports(limit=limit)
+        return {"count": len(reports), "reports": reports}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
