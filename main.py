@@ -2,13 +2,19 @@ from typing import List
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from agent import run_competitor_analysis
-
+from fastapi.middleware.cors import CORSMiddleware
 app = FastAPI(
     title="AI Market Intelligence API",
     description="Backend service for multi-agent competitor monitoring",
     version="0.2.0",
 )
-
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 class MonitorRequest(BaseModel):
     competitors: List[str]

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Market Intelligence Dashboard</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f4f6f9;
+      color: #1f2937;
+      padding: 40px 20px;
+    }
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      background: #ffffff;
+      border-radius: 14px;
+      padding: 32px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+    }
+    h1 {
+      font-size: 24px;
+      color: #111827;
+      margin-bottom: 6px;
+    }
+    .subtitle {
+      color: #6b7280;
+      font-size: 14px;
+      margin-bottom: 24px;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 6px;
+      color: #374151;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 14px;
+      margin-bottom: 18px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input[type="text"]:focus {
+      border-color: #2563eb;
+    }
+    button {
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      transition: background 0.2s;
+    }
+    button:hover { background: #1d4ed8; }
+    button:disabled { background: #93c5fd; cursor: not-allowed; }
+    .status {
+      margin-top: 16px;
+      font-size: 14px;
+      color: #2563eb;
+      text-align: center;
+      display: none;
+    }
+    .error {
+      margin-top: 16px;
+      padding: 12px;
+      background: #fee2e2;
+      color: #991b1b;
+      border-radius: 8px;
+      font-size: 14px;
+      display: none;
+    }
+    .report-box {
+      margin-top: 28px;
+      padding: 24px;
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      display: none;
+    }
+    .report-box h2 {
+      font-size: 18px;
+      margin-bottom: 12px;
+      color: #111827;
+    }
+    .report-content {
+      white-space: pre-wrap;
+      line-height: 1.75;
+      font-size: 14.5px;
+      color: #374151;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>AI Market Intelligence</h1>
+    <p class="subtitle">Enter one or more competitors (comma-separated) to generate an automated market analysis report.</p>
+
+    <label for="competitors">Competitors</label>
+    <input type="text" id="competitors" placeholder="e.g., Laurel Bodycare" />
+
+    <label for="focusArea">Focus Area</label>
+    <input type="text" id="focusArea" value="pricing, product updates, reviews, news" />
+
+    <button id="analyzeBtn" onclick="runAnalysis()">Generate Report</button>
+
+    <div id="status" class="status">Researching web & analyzing competitors... Please wait.</div>
+    <div id="error" class="error"></div>
+
+    <div id="reportBox" class="report-box">
+      <h2>Analysis Report</h2>
+      <div id="reportContent" class="report-content"></div>
+    </div>
+  </div>
+
+  <script>
+    async function runAnalysis() {
+      const competitorsInput = document.getElementById("competitors").value.trim();
+      const focusArea = document.getElementById("focusArea").value.trim();
+      const btn = document.getElementById("analyzeBtn");
+      const status = document.getElementById("status");
+      const errorBox = document.getElementById("error");
+      const reportBox = document.getElementById("reportBox");
+      const reportContent = document.getElementById("reportContent");
+
+      errorBox.style.display = "none";
+      reportBox.style.display = "none";
+
+      if (!competitorsInput) {
+        errorBox.textContent = "Please enter at least one competitor name.";
+        errorBox.style.display = "block";
+        return;
+      }
+
+      const competitors = competitorsInput
+        .split(",")
+        .map(item => item.trim())
+        .filter(Boolean);
+
+      btn.disabled = true;
+      status.style.display = "block";
+
+      try {
+        const response = await fetch("http://127.0.0.1:8000/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ competitors, focus_area: focusArea })
+        });
+
+        if (!response.ok) {
+          throw new Error(`Server error: ${response.status}`);
+        }
+
+        const data = await response.json();
+        reportContent.textContent = data.analysis_report || "No report returned.";
+        reportBox.style.display = "block";
+      } catch (err) {
+        errorBox.textContent = `Could not connect to API: ${err.message}. Make sure uvicorn is running and CORS is enabled.`;
+        errorBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        status.style.display = "none";
+      }
+    }
+  </script>
+</body>
+</html>
