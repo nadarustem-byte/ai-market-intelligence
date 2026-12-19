@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 from fastapi.testclient import TestClient
 from main import app
 
@@ -25,6 +25,7 @@ def test_analyze_success_with_mock():
     with (
         patch("main.run_competitor_analysis", return_value=fake_result) as mock_run,
         patch("main.save_competitor_report", return_value={"id": "test-id"}) as mock_save,
+        patch("main.get_latest_report_for_competitor", return_value=None),
     ):
         response = client.post(
             "/analyze",
@@ -42,5 +43,6 @@ def test_analyze_success_with_mock():
     mock_run.assert_called_once_with(
         competitors=["Laurel Bodycare"],
         focus_area="pricing, news",
+        previous_reports_context=ANY,
     )
     mock_save.assert_called_once()

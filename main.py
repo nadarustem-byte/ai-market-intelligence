@@ -4,7 +4,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from agent import run_competitor_analysis
-from db import list_competitor_reports, save_competitor_report
+from db import (
+    list_competitor_reports,
+    save_competitor_report,
+    get_latest_report_for_competitor,
+)
 
 app = FastAPI(
     title="AI Market Intelligence API",
@@ -36,9 +40,22 @@ def trigger_analysis(payload: MonitorRequest):
     if not payload.competitors:
         raise HTTPException(status_code=400, detail="competitors list cannot be empty")
     try:
+        previous_context_parts = []
+        for comp in payload.competitors:
+            prev = get_latest_report_for_competitor(comp)
+            if prev:
+                previous_context_parts.append(
+                    f"- Competitor: {comp} | Date: {prev.get('created_at')}\n"
+                    f"  Summary: {prev.get('executive_summary', '')}\n"
+                    f"  Findings: {prev.get('findings', '')}"
+                )
+
+        previous_reports_context = "\n".join(previous_context_parts)
+
         result = run_competitor_analysis(
             competitors=payload.competitors,
             focus_area=payload.focus_area,
+            previous_reports_context=previous_reports_context,
         )
         saved_report = save_competitor_report(
             competitors=payload.competitors,
