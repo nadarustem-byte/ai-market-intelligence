@@ -1,12 +1,15 @@
 import os
+import os
+from pathlib import Path
 from typing import TypedDict, List, Dict, Any
 from dotenv import load_dotenv
 from tavily import TavilyClient
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.graph import StateGraph, START, END
-from pathlib import Path
+
 # تحميل متغيرات البيئة من ملف .env
 load_dotenv(dotenv_path=Path(__file__).resolve().parent / ".env", override=True)
+
 
 class MarketState(TypedDict):
     competitors: List[str]
@@ -16,7 +19,7 @@ class MarketState(TypedDict):
 
 
 def research_node(state: MarketState) -> Dict[str, Any]:
-    """الـ Agent الأول: يبحث في الويب عن كل منافس باستخدام Tavily"""
+    """Agent 1: Searches the web for each competitor using Tavily."""
     api_key = os.getenv("TAVILY_API_KEY")
     if not api_key:
         raise ValueError("TAVILY_API_KEY is missing in .env")
@@ -37,7 +40,7 @@ def research_node(state: MarketState) -> Dict[str, Any]:
 
 
 def analyst_node(state: MarketState) -> Dict[str, Any]:
-    """الـ Agent الثاني: يحلل نتائج البحث ويستخرج ملخصاً وتوصيات باستخدام Gemini"""
+    """Agent 2: Analyzes search results and produces a structured English report."""
     api_key = os.getenv("GOOGLE_API_KEY")
     if not api_key:
         raise ValueError("GOOGLE_API_KEY is missing in .env")
@@ -48,19 +51,26 @@ def analyst_node(state: MarketState) -> Dict[str, Any]:
         google_api_key=api_key,
     )
 
+    competitors_list = ", ".join(state["competitors"])
     prompt = f"""
 You are a senior Market Intelligence & Competitor Analyst.
-Analyze the following web search results for these competitors: {', '.join(state['competitors'])}.
+Analyze the following web search results for these competitors: {competitors_list}.
 Primary focus area: {state['focus_area']}.
 
 Search Data:
 {state['search_results']}
 
-Provide a clear, structured analysis in Arabic (with English product/company terms where helpful):
-1. **ملخص تنفيذي سريع**
-2. **أبرز التحركات والمعلومات لكل منافس** (حسب محور التركيز)
-3. **الفرص والتهديدات**
-4. **توصيات عملية**
+Rules:
+- Write the entire response strictly in English.
+- Do NOT use markdown formatting symbols such as **, *, ###, or ---.
+- Use clean plain text, short paragraphs, and simple hyphen bullets (- ) where needed.
+- Clearly note any brand-name ambiguity or unrelated companies that appeared in search results.
+
+Organize the report into these exact sections:
+1. Executive Summary
+2. Competitor Findings (Pricing, Products, and News)
+3. Opportunities and Threats
+4. Actionable Recommendations
 """
 
     ai_response = llm.invoke(prompt)
@@ -73,11 +83,20 @@ Provide a clear, structured analysis in Arabic (with English product/company ter
     else:
         report_text = str(content)
 
-    return {"analysis_report": report_text}
+    # تنظيف إضافي لأي رموز تنسيق متبقية
+    cleaned_text = (
+        report_text.replace("**", "")
+        .replace("###", "")
+        .replace("##", "")
+        .replace("---", "")
+        .strip()
+    )
+
+    return {"analysis_report": cleaned_text}
 
 
 def build_market_graph():
-    """بناء وتجميع الـ StateGraph الخاص بالنظام"""
+    """Build and compile the LangGraph StateGraph."""
     graph = StateGraph(MarketState)
 
     graph.add_node("research_agent", research_node)
@@ -94,7 +113,7 @@ market_agent_app = build_market_graph()
 
 
 def run_competitor_analysis(competitors: List[str], focus_area: str) -> Dict[str, Any]:
-    """تشغيل الـ Graph وإرجاع النتائج"""
+    """Run the graph and return structured results."""
     initial_state: MarketState = {
         "competitors": competitors,
         "focus_area": focus_area,
