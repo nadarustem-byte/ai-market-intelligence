@@ -1,8 +1,16 @@
 
+import os
 import logging
+import hmac
 from typing import List
 
-from fastapi import FastAPI, HTTPException
+from dotenv import load_dotenv
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    Depends,
+    Header,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -14,15 +22,42 @@ from db import (
 )
 
 
+# Load environment variables
+load_dotenv()
+
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+# API Key configuration
+API_KEY = os.getenv("MARKET_INTELLIGENCE_API_KEY")
+
+
+def verify_api_key(
+    api_key: str = Header(default=None, alias="X-API-Key"),
+):
+    """Verify API key before allowing protected requests."""
+
+    if not API_KEY:
+        logger.error("API key is not configured.")
+
+        raise HTTPException(
+            status_code=503,
+            detail="API authentication is not configured.",
+        )
+
+    if not api_key or not hmac.compare_digest(api_key, API_KEY):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or missing API key.",
+        )
+
+
 app = FastAPI(
     title="AI Market Intelligence API",
-    description="Backend service for multi-agent competitor monitoring",
-    version="0.3.0",
+    description="Backend service for competitor monitoring",
+    version="0.4.0",
 )
 
 
@@ -48,10 +83,12 @@ def health_check():
     }
 
 
-@app.post("/analyze")
+@app.post(
+    "/analyze",
+    dependencies=[Depends(verify_api_key)],
+)
 def trigger_analysis(payload: MonitorRequest):
 
-    # Validate competitors
     competitors = [
         comp.strip()
         for comp in payload.competitors
@@ -136,7 +173,10 @@ def trigger_analysis(payload: MonitorRequest):
         )
 
 
-@app.get("/reports")
+@app.get(
+    "/reports",
+    dependencies=[Depends(verify_api_key)],
+)
 def get_reports(limit: int = 20):
 
     try:
