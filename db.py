@@ -8,10 +8,8 @@ from dotenv import load_dotenv
 from supabase import Client, create_client
 
 
-# Configure logging
 logger = logging.getLogger(__name__)
 
-# Load environment variables from the project .env file
 load_dotenv(
     dotenv_path=Path(__file__).resolve().parent / ".env",
     override=True
@@ -23,8 +21,6 @@ def get_supabase_client() -> Optional[Client]:
 
     url = os.getenv("SUPABASE_URL")
 
-    # Prefer the backend service role key.
-    # Keep this key private and never expose it in frontend code.
     key = (
         os.getenv("SUPABASE_SERVICE_ROLE_KEY")
         or os.getenv("SUPABASE_KEY")
@@ -36,6 +32,7 @@ def get_supabase_client() -> Optional[Client]:
 
     try:
         return create_client(url, key)
+
     except Exception:
         logger.exception("Failed to initialize Supabase client.")
         return None
@@ -46,7 +43,7 @@ def save_competitor_report(
     focus_area: str,
     report_data: Dict[str, Any],
 ) -> Optional[Dict[str, Any]]:
-    """Save a competitor analysis report into Supabase."""
+    """Save a structured competitor report into Supabase."""
 
     client = get_supabase_client()
 
@@ -54,13 +51,24 @@ def save_competitor_report(
         logger.error("Cannot save report: Supabase client is unavailable.")
         return None
 
+    executive_summary = report_data.get("executive_summary", "")
+    findings = report_data.get("findings", "")
     analysis_report = report_data.get("analysis_report", "")
+    sources = report_data.get("sources", [])
+
+    # Backward compatibility with older report formats
+    if not findings and analysis_report:
+        findings = analysis_report
+
+    if not executive_summary and analysis_report:
+        executive_summary = analysis_report[:1000]
 
     payload = {
         "competitors": competitors,
         "focus_area": focus_area,
-        "executive_summary": analysis_report[:1000],
-        "findings": analysis_report,
+        "executive_summary": executive_summary,
+        "findings": findings,
+        "sources": sources,
         "raw_result": report_data,
     }
 
@@ -170,4 +178,142 @@ def get_latest_report_for_competitor(
             "Failed to retrieve previous report for %s.",
             competitor
         )
+        return None
+
+
+def list_public_competitor_reports(
+    limit: int = 20
+) -> List[Dict[str, Any]]:
+    """Fetch only reports explicitly approved for public display."""
+
+    client = get_supabase_client()
+
+    if client is None:
+        logger.error("Cannot list public reports: Supabase unavailable.")
+        return []
+
+    try:
+        response = (
+            client.table("competitor_reports")
+            .select(
+                "id, competitors, focus_area, executive_summary, findings, sources, created_at"
+            )
+            .eq("is_public", True)
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+
+        return response.data or []
+
+    except Exception:
+        logger.exception("Failed to retrieve public reports.")
+        return []
+
+
+def get_public_competitor_report(
+    report_id: str
+) -> Optional[Dict[str, Any]]:
+    """Fetch one report only if it has been approved for public display."""
+
+    client = get_supabase_client()
+
+    if client is None:
+        logger.error("Cannot fetch public report: Supabase unavailable.")
+        return None
+
+    try:
+        response = (
+            client.table("competitor_reports")
+            .select(
+                "id, competitors, focus_area, executive_summary, findings, sources, created_at"
+            )
+            .eq("id", report_id)
+            .eq("is_public", True)
+            .limit(1)
+            .execute()
+        )
+
+        rows = response.data or []
+
+        return rows[0] if rows else None
+
+    except Exception:
+        logger.exception("Failed to retrieve public report.")
+        return None
+
+def consume_visitor_analysis(
+    visitor_hash: str,
+) -> Optional[Dict[str, Any]]:
+    """Atomically check and consume a visitor analysis allowance."""
+
+    client = get_supabase_client()
+
+    if client is None:
+        logger.error("Cannot check visitor usage: Supabase unavailable.")
+        return None
+
+    try:
+        response = client.rpc(
+            "consume_visitor_analysis",
+            {"p_visitor_hash": visitor_hash},
+        ).execute()
+
+        rows = response.data or []
+
+        if not rows:
+            logger.error("Visitor usage function returned no data.")
+            return None
+
+        row = rows[0]
+
+        return {
+            "allowed": bool(row.get("allowed")),
+            "remaining": int(row.get("remaining", 0)),
+            "retry_after_seconds": int(
+                row.get("retry_after_seconds", 0)
+            ),
+        }
+
+    except Exception:
+        logger.exception(
+            "Failed to consume visitor analysis allowance."
+        )
+        return None
+
+
+def get_visitor_analysis_status(
+    visitor_hash: str,
+) -> Optional[Dict[str, Any]]:
+    """Read visitor analysis usage without consuming an allowance."""
+
+    client = get_supabase_client()
+
+    if client is None:
+        logger.error("Cannot read visitor usage: Supabase unavailable.")
+        return None
+
+    try:
+        response = client.rpc(
+            "get_visitor_analysis_status",
+            {"p_visitor_hash": visitor_hash},
+        ).execute()
+
+        rows = response.data or []
+
+        if not rows:
+            logger.error("Visitor status function returned no data.")
+            return None
+
+        row = rows[0]
+
+        return {
+            "remaining": int(row.get("remaining", 0)),
+            "retry_after_seconds": int(
+                row.get("retry_after_seconds", 0)
+            ),
+        }
+
+    except Exception:
+        logger.exception("Failed to read visitor analysis status.")
         return None
