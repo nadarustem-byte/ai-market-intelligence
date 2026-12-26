@@ -1,5 +1,5 @@
 # AI Market Intelligence & Competitor Monitoring System
-
+![Dashboard Preview](assets/dashboard.png)
 An AI-powered market research and competitor monitoring platform that automates competitor research, analyzes market developments, and generates structured business intelligence reports.
 
 **Live Demo:** https://ai-market-intelligence-gamma.vercel.app  
